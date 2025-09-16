@@ -1,0 +1,43 @@
+services:
+  temporal:
+    image: temporalio/temporal
+    command: server start-dev --ip 0.0.0.0
+    ports:
+      - "7233:7233" # gRPC
+      - "8233:8233" # Web UI
+
+  django:
+    build: .
+    ports:
+      - "8000:8000"
+    command: python manage.py runserver 0.0.0.0:8000
+    environment:
+      - TEMPORAL_HOST=temporal
+    depends_on:
+      - temporal
+    volumes:
+      - .:/app
+
+  worker:
+    build: .
+    command: python -m pipeline_runner.temporal.worker
+    environment:
+      - TEMPORAL_HOST=temporal
+    depends_on:
+      - temporal
+    volumes:
+      - .:/app
+    restart: on-failure
+
+  scheduler:
+    build: .
+    command: python -m pipeline_runner.temporal.run_schedule
+    environment:
+      - TEMPORAL_HOST=temporal
+    depends_on:
+      - temporal
+      - worker
+    restart: on-failure
+
+volumes:
+  temporal-certs:
